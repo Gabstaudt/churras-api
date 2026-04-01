@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Product, ProductStatus, StockItem, User, UserPermissions, UserProfile } from './domain.types';
+import { Product, ProductStatus, StockItem, StockMovement, User, UserPermissions, UserProfile } from './domain.types';
 
 const DEFAULT_EMPLOYEE_PERMISSIONS: UserPermissions = {
   stock: false,
@@ -37,6 +37,7 @@ export class StoreService {
   private readonly profiles: UserProfile[] = [];
   private readonly products: Product[] = [];
   private readonly stock: StockItem[] = [];
+  private readonly stockHistory: StockMovement[] = [];
 
   constructor() {
     this.initDefaults();
@@ -277,7 +278,15 @@ export class StoreService {
     return this.stock;
   }
 
-  addStock(query: string, quantity: number) {
+  listStockHistory() {
+    return this.stockHistory;
+  }
+
+  addStock(
+    query: string,
+    quantity: number,
+    actor?: { actorName?: string; actorCode?: string; source?: 'employee' | 'admin' | 'system' },
+  ) {
     if (!query || quantity <= 0) throw new BadRequestException('query and quantity are required');
     const { product, ambiguous } = this.findApprovedProductByQuery(query);
     if (ambiguous) throw new BadRequestException('ambiguous product query');
@@ -286,6 +295,17 @@ export class StoreService {
     const item = this.stock.find((s) => s.productCode === product.code);
     if (item) {
       item.quantity += quantity;
+      this.stockHistory.unshift({
+        id: this.uid(),
+        type: 'entry',
+        productCode: item.productCode,
+        productName: item.productName,
+        quantity,
+        actorName: actor?.actorName || 'Sistema',
+        actorCode: actor?.actorCode,
+        source: actor?.source || 'system',
+        timestamp: this.now(),
+      });
       return item;
     }
 
@@ -296,10 +316,25 @@ export class StoreService {
       quantity,
     };
     this.stock.push(newItem);
+    this.stockHistory.unshift({
+      id: this.uid(),
+      type: 'entry',
+      productCode: newItem.productCode,
+      productName: newItem.productName,
+      quantity,
+      actorName: actor?.actorName || 'Sistema',
+      actorCode: actor?.actorCode,
+      source: actor?.source || 'system',
+      timestamp: this.now(),
+    });
     return newItem;
   }
 
-  removeStock(query: string, quantity: number) {
+  removeStock(
+    query: string,
+    quantity: number,
+    actor?: { actorName?: string; actorCode?: string; source?: 'employee' | 'admin' | 'system' },
+  ) {
     if (!query || quantity <= 0) throw new BadRequestException('query and quantity are required');
     const { product, ambiguous } = this.findApprovedProductByQuery(query);
     if (ambiguous) throw new BadRequestException('ambiguous product query');
@@ -314,6 +349,17 @@ export class StoreService {
       const idx = this.stock.findIndex((s) => s.productCode === item.productCode);
       this.stock.splice(idx, 1);
     }
+    this.stockHistory.unshift({
+      id: this.uid(),
+      type: 'exit',
+      productCode: item.productCode,
+      productName: item.productName,
+      quantity,
+      actorName: actor?.actorName || 'Sistema',
+      actorCode: actor?.actorCode,
+      source: actor?.source || 'system',
+      timestamp: this.now(),
+    });
     return { success: true };
   }
 

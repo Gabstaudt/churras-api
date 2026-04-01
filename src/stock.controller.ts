@@ -13,18 +13,32 @@ export class StockController {
     return this.store.listStock();
   }
 
+  @Get('history')
+  @ApiOperation({ summary: 'Listar historico de movimentacoes do estoque' })
+  history() {
+    return this.store.listStockHistory();
+  }
+
   @Post('entry')
   @ApiOperation({ summary: 'Registrar entrada no estoque' })
-  @ApiBody({ schema: { example: { query: 'CERVEJA', quantity: 10 } } })
-  entry(@Body() body: { query: string; quantity: number }) {
-    return this.store.addStock(body.query, Number(body.quantity));
+  @ApiBody({ schema: { example: { query: 'CERVEJA', quantity: 10, actorName: 'Carlos', actorCode: 'carlos', source: 'employee' } } })
+  entry(@Body() body: { query: string; quantity: number; actorName?: string; actorCode?: string; source?: 'employee' | 'admin' | 'system' }) {
+    return this.store.addStock(body.query, Number(body.quantity), {
+      actorName: body.actorName,
+      actorCode: body.actorCode,
+      source: body.source,
+    });
   }
 
   @Post('exit')
   @ApiOperation({ summary: 'Registrar saida no estoque' })
-  @ApiBody({ schema: { example: { query: 'CERVEJA-LATA', quantity: 2 } } })
-  exit(@Body() body: { query: string; quantity: number }) {
-    return this.store.removeStock(body.query, Number(body.quantity));
+  @ApiBody({ schema: { example: { query: 'CERVEJA-LATA', quantity: 2, actorName: 'Carlos', actorCode: 'carlos', source: 'employee' } } })
+  exit(@Body() body: { query: string; quantity: number; actorName?: string; actorCode?: string; source?: 'employee' | 'admin' | 'system' }) {
+    return this.store.removeStock(body.query, Number(body.quantity), {
+      actorName: body.actorName,
+      actorCode: body.actorCode,
+      source: body.source,
+    });
   }
 
   @Patch(':productCode')

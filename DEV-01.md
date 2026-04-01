@@ -40,6 +40,7 @@ Arquivo:
 ### 3. Rotas de estoque
 
 - `GET /api/stock`
+- `GET /api/stock/history`
 - `POST /api/stock/entry`
 - `POST /api/stock/exit`
 - `PATCH /api/stock/:productCode`
@@ -47,6 +48,12 @@ Arquivo:
 Regras:
 - estoque vinculado a produtos aprovados
 - busca por codigo/nome no backend
+- historico de movimentacao armazenado no backend com:
+  - tipo (entrada/saida)
+  - produto
+  - quantidade
+  - ator (nome/codigo)
+  - origem (employee/admin/system)
 
 Arquivo:
 - `src/stock.controller.ts`

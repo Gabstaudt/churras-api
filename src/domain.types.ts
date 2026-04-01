@@ -60,3 +60,15 @@ export interface StockItem {
   productName: string;
   quantity: number;
 }
+
+export interface StockMovement {
+  id: string;
+  type: 'entry' | 'exit';
+  productCode: string;
+  productName: string;
+  quantity: number;
+  actorName: string;
+  actorCode?: string;
+  source: 'employee' | 'admin' | 'system';
+  timestamp: string;
+}
