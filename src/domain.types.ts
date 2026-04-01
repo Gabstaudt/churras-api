@@ -1,0 +1,62 @@
+export type UserRole = 'employee' | 'admin';
+export type UserStatus = 'active' | 'inactive';
+export type ProductStatus = 'approved' | 'pending' | 'rejected';
+
+export interface UserPermissions {
+  stock: boolean;
+  audit: boolean;
+  hr: boolean;
+  cashRegister: boolean;
+  licenses: boolean;
+  documents: boolean;
+  notes: boolean;
+  calendar: boolean;
+  phonebook: boolean;
+  approveProducts: boolean;
+  exportData: boolean;
+  manageUsers: boolean;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  role: UserRole;
+  permissions: UserPermissions;
+  isSystem?: boolean;
+  createdAt: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  code: string;
+  password: string;
+  role: UserRole;
+  profileId?: string;
+  position: string;
+  status: UserStatus;
+  baseSalary: number;
+  createdBy?: string;
+  createdAt: string;
+  permissions: UserPermissions;
+}
+
+export interface Product {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  description: string;
+  price: number;
+  status: ProductStatus;
+  createdBy: string;
+  createdAt: string;
+  history: { action: string; by: string; at: string }[];
+}
+
+export interface StockItem {
+  productId: string;
+  productCode: string;
+  productName: string;
+  quantity: number;
+}
