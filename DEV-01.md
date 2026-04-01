@@ -105,3 +105,21 @@ As rotas acima foram usadas para integrar o frontend nos fluxos de:
 
 - `npm run build` executado com sucesso
 - `npm test -- --runInBand` executado com sucesso
+
+### 8. Pipeline CI/CD com GitHub Actions
+
+- Adicionado pipeline de CI para `pull_request` e `push` (`main`/`develop`) com:
+  - `npm ci`
+  - lint
+  - testes (`jest`)
+  - build
+  - upload do artefato `dist`
+- Adicionado pipeline de CD para `push` em `main`, tags `v*` e execucao manual:
+  - reexecuta gates de qualidade (lint/test/build)
+  - gera e publica imagem Docker no GHCR (`ghcr.io/<owner>/<repo>`)
+- Adicionado `Dockerfile` multi-stage para build e execucao da API em producao.
+
+Arquivos:
+- `.github/workflows/ci.yml`
+- `.github/workflows/cd.yml`
+- `Dockerfile`
