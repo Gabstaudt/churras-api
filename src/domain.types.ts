@@ -72,3 +72,52 @@ export interface StockMovement {
   source: 'employee' | 'admin' | 'system';
   timestamp: string;
 }
+
+export interface StockExit {
+  id: string;
+  barcode: string;
+  productCode: string;
+  productName: string;
+  productPrice: number;
+  movementId: string;
+  actorName: string;
+  actorCode?: string;
+  status: 'pending' | 'paid';
+  createdAt: string;
+  paidAt?: string;
+  paidBy?: string;
+}
+
+export interface RhDocument {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  referenceUrl?: string;
+  fileName?: string;
+  fileType?: string;
+  fileBase64?: string;
+  fileSize?: number;
+  createdAt: string;
+}
+
+export interface RhNote {
+  id: string;
+  content: string;
+  createdAt: string;
+  createdBy?: string;
+}
+
+export interface RhPayrollMonth {
+  id: string;
+  monthKey: string;
+  baseSalary: number;
+  voucherQuantity: number;
+  voucherAmount: number;
+  paidCash: number;
+  paidBank: number;
+  bonuses: number;
+  discounts: number;
+  notes: string;
+  updatedAt: string;
+}

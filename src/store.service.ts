@@ -1,5 +1,17 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Product, ProductStatus, StockItem, StockMovement, User, UserPermissions, UserProfile } from './domain.types';
+import {
+  Product,
+  ProductStatus,
+  RhDocument,
+  RhNote,
+  RhPayrollMonth,
+  StockItem,
+  StockExit,
+  StockMovement,
+  User,
+  UserPermissions,
+  UserProfile,
+} from './domain.types';
 
 const DEFAULT_EMPLOYEE_PERMISSIONS: UserPermissions = {
   stock: false,
@@ -38,6 +50,10 @@ export class StoreService {
   private readonly products: Product[] = [];
   private readonly stock: StockItem[] = [];
   private readonly stockHistory: StockMovement[] = [];
+  private readonly stockExits: StockExit[] = [];
+  private readonly rhDocumentsByUser = new Map<string, RhDocument[]>();
+  private readonly rhNotesByUser = new Map<string, RhNote[]>();
+  private readonly rhPayrollByUser = new Map<string, RhPayrollMonth[]>();
 
   constructor() {
     this.initDefaults();
@@ -53,6 +69,18 @@ export class StoreService {
 
   private normalizeText(value: string) {
     return (value || '').trim().toUpperCase();
+  }
+
+  private generateExitBarcode() {
+    const stamp = Date.now().toString(36).toUpperCase();
+    const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+    return `CHX-${stamp}-${rand}`;
+  }
+
+  private ensureUser(userId: string) {
+    const user = this.users.find((u) => u.id === userId);
+    if (!user) throw new NotFoundException('user not found');
+    return user;
   }
 
   private initDefaults() {
@@ -349,6 +377,7 @@ export class StoreService {
       const idx = this.stock.findIndex((s) => s.productCode === item.productCode);
       this.stock.splice(idx, 1);
     }
+    const movementId = this.uid();
     this.stockHistory.unshift({
       id: this.uid(),
       type: 'exit',
@@ -360,7 +389,21 @@ export class StoreService {
       source: actor?.source || 'system',
       timestamp: this.now(),
     });
-    return { success: true };
+
+    const exits: StockExit[] = Array.from({ length: quantity }).map(() => ({
+      id: this.uid(),
+      barcode: this.generateExitBarcode(),
+      productCode: item.productCode,
+      productName: item.productName,
+      productPrice: product.price,
+      movementId,
+      actorName: actor?.actorName || 'Sistema',
+      actorCode: actor?.actorCode,
+      status: 'pending',
+      createdAt: this.now(),
+    }));
+    this.stockExits.unshift(...exits);
+    return { success: true, exits };
   }
 
   updateStockQuantity(productCode: string, quantity: number) {
@@ -373,6 +416,161 @@ export class StoreService {
       const idx = this.stock.findIndex((s) => s.productCode === item.productCode);
       this.stock.splice(idx, 1);
     }
+    return { success: true };
+  }
+
+  listPendingStockExits() {
+    return this.stockExits.filter((exit) => exit.status === 'pending');
+  }
+
+  findPendingExitByBarcode(barcode: string) {
+    const normalized = (barcode || '').trim();
+    const exit = this.stockExits.find((item) => item.barcode === normalized);
+    if (!exit) throw new NotFoundException('exit not found');
+    return exit;
+  }
+
+  finalizeCheckoutByBarcodes(barcodes: string[], paidBy?: string) {
+    if (!Array.isArray(barcodes) || barcodes.length === 0) {
+      throw new BadRequestException('barcodes are required');
+    }
+
+    const uniqueBarcodes = Array.from(new Set(barcodes.map((code) => String(code || '').trim()).filter(Boolean)));
+    const exits = uniqueBarcodes.map((barcode) => this.findPendingExitByBarcode(barcode));
+    const alreadyPaid = exits.filter((item) => item.status === 'paid');
+    if (alreadyPaid.length > 0) {
+      throw new BadRequestException('one or more barcodes are already paid');
+    }
+
+    const paidAt = this.now();
+    for (const exit of exits) {
+      exit.status = 'paid';
+      exit.paidAt = paidAt;
+      exit.paidBy = paidBy;
+    }
+
+    const total = exits.reduce((sum, item) => sum + item.productPrice, 0);
+    return {
+      success: true,
+      paidCount: exits.length,
+      total,
+      items: exits,
+      paidAt,
+    };
+  }
+
+  listRhDocuments(userId: string) {
+    this.ensureUser(userId);
+    return this.rhDocumentsByUser.get(userId) || [];
+  }
+
+  addRhDocument(userId: string, payload: Partial<RhDocument>) {
+    this.ensureUser(userId);
+    if (!payload.title) throw new BadRequestException('title is required');
+    if (!payload.referenceUrl && !payload.fileBase64) {
+      throw new BadRequestException('referenceUrl or file upload is required');
+    }
+
+    const document: RhDocument = {
+      id: this.uid(),
+      title: payload.title,
+      category: payload.category || 'Geral',
+      description: payload.description || '',
+      referenceUrl: payload.referenceUrl,
+      fileName: payload.fileName,
+      fileType: payload.fileType,
+      fileBase64: payload.fileBase64,
+      fileSize: payload.fileSize,
+      createdAt: this.now(),
+    };
+    const current = this.listRhDocuments(userId);
+    this.rhDocumentsByUser.set(userId, [document, ...current]);
+    return document;
+  }
+
+  removeRhDocument(userId: string, documentId: string) {
+    this.ensureUser(userId);
+    const current = this.listRhDocuments(userId);
+    const next = current.filter((d) => d.id !== documentId);
+    this.rhDocumentsByUser.set(userId, next);
+    return { success: true };
+  }
+
+  getRhDocumentFile(userId: string, documentId: string) {
+    this.ensureUser(userId);
+    const doc = this.listRhDocuments(userId).find((d) => d.id === documentId);
+    if (!doc || !doc.fileBase64 || !doc.fileType) throw new NotFoundException('file not found');
+    return {
+      fileName: doc.fileName || 'documento',
+      fileType: doc.fileType,
+      fileBuffer: Buffer.from(doc.fileBase64, 'base64'),
+    };
+  }
+
+  listRhNotes(userId: string) {
+    this.ensureUser(userId);
+    return this.rhNotesByUser.get(userId) || [];
+  }
+
+  addRhNote(userId: string, payload: Partial<RhNote>) {
+    this.ensureUser(userId);
+    if (!payload.content) throw new BadRequestException('content is required');
+    const note: RhNote = {
+      id: this.uid(),
+      content: payload.content,
+      createdAt: this.now(),
+      createdBy: payload.createdBy,
+    };
+    const current = this.listRhNotes(userId);
+    this.rhNotesByUser.set(userId, [note, ...current]);
+    return note;
+  }
+
+  removeRhNote(userId: string, noteId: string) {
+    this.ensureUser(userId);
+    const current = this.listRhNotes(userId);
+    this.rhNotesByUser.set(
+      userId,
+      current.filter((n) => n.id !== noteId),
+    );
+    return { success: true };
+  }
+
+  listRhPayroll(userId: string) {
+    this.ensureUser(userId);
+    return (this.rhPayrollByUser.get(userId) || []).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+  }
+
+  saveRhPayrollMonth(userId: string, payload: Partial<RhPayrollMonth>) {
+    const user = this.ensureUser(userId);
+    if (!payload.monthKey) throw new BadRequestException('monthKey is required');
+
+    const month: RhPayrollMonth = {
+      id: this.uid(),
+      monthKey: payload.monthKey,
+      baseSalary: Number(payload.baseSalary ?? user.baseSalary ?? 0),
+      voucherQuantity: Math.max(0, Math.trunc(Number(payload.voucherQuantity ?? 0))),
+      voucherAmount: Number(payload.voucherAmount ?? 0),
+      paidCash: Number(payload.paidCash ?? 0),
+      paidBank: Number(payload.paidBank ?? 0),
+      bonuses: Number(payload.bonuses ?? 0),
+      discounts: Number(payload.discounts ?? 0),
+      notes: String(payload.notes || ''),
+      updatedAt: this.now(),
+    };
+
+    const current = this.listRhPayroll(userId).filter((m) => m.monthKey !== month.monthKey);
+    this.rhPayrollByUser.set(userId, [month, ...current]);
+    return month;
+  }
+
+  removeRhPayrollMonth(userId: string, monthKey: string) {
+    this.ensureUser(userId);
+    const current = this.listRhPayroll(userId);
+    this.rhPayrollByUser.set(
+      userId,
+      current.filter((m) => m.monthKey !== monthKey),
+    );
     return { success: true };
   }
 }

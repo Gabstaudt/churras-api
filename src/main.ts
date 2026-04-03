@@ -9,7 +9,7 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Churras API')
-    .setDescription('API da DEV-01 (produtos, estoque, perfis e usuarios)')
+    .setDescription('API da DEV-01 (produtos, estoque, perfis, usuarios e RH)')
     .setVersion('1.0.0')
     .build();
   const document = SwaggerModule.createDocument(app, config);

@@ -41,6 +41,32 @@ export class StockController {
     });
   }
 
+  @Get('exits/pending')
+  @ApiOperation({ summary: 'Listar retiradas pendentes de pagamento' })
+  listPendingExits() {
+    return this.store.listPendingStockExits();
+  }
+
+  @Get('exits/barcode/:barcode')
+  @ApiOperation({ summary: 'Buscar retirada pelo barcode' })
+  findByBarcode(@Param('barcode') barcode: string) {
+    return this.store.findPendingExitByBarcode(barcode);
+  }
+
+  @Post('checkout/finalize')
+  @ApiOperation({ summary: 'Finalizar pagamento de etiquetas (barcodes)' })
+  @ApiBody({
+    schema: {
+      example: {
+        barcodes: ['CHX-ABC123', 'CHX-XYZ987'],
+        paidBy: 'Caixa 1',
+      },
+    },
+  })
+  finalizeCheckout(@Body() body: { barcodes: string[]; paidBy?: string }) {
+    return this.store.finalizeCheckoutByBarcodes(body.barcodes, body.paidBy);
+  }
+
   @Patch(':productCode')
   @ApiOperation({ summary: 'Ajustar quantidade manual de um item de estoque' })
   updateQuantity(@Param('productCode') productCode: string, @Body() body: { quantity: number }) {
